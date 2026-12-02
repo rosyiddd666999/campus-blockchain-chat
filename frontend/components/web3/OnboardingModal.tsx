@@ -11,7 +11,7 @@ import {
   Loader2,
   UserPlus,
 } from "lucide-react";
-import { authApi, type VerifyRegistered, type VerifyUnregistered } from "@/lib/api";
+import { authApi, type VerifyRegistered } from "@/lib/api";
 import { useAppStore } from "@/lib/store";
 import { useAccount } from "wagmi";
 
@@ -80,14 +80,13 @@ export function OnboardingModal({
     };
   }, [isOpen]);
 
-  useEffect(() => {
-    if (isOpen) {
-      setStep("login");
-      setLoginError(null);
-      setRegisterError(null);
-      setNeedsReSign(false);
-    }
-  }, [isOpen]);
+  const handleClose = useCallback(() => {
+    setStep("login");
+    setLoginError(null);
+    setRegisterError(null);
+    setNeedsReSign(false);
+    onClose();
+  }, [onClose]);
 
   const doSiweSign = useCallback(async (): Promise<
     { token: string; user: { id: string; walletAddress: string; name: string; nim: string; angkatan: number; isVerified: boolean } }
@@ -102,7 +101,7 @@ export function OnboardingModal({
       uri,
     });
 
-    const ethereum = (window as any).ethereum;
+    const ethereum = (window as unknown as { ethereum?: { request: (args: { method: string; params?: unknown[] }) => Promise<string> } }).ethereum;
     if (!ethereum?.request) {
       throw new Error("MetaMask tidak terdeteksi.");
     }
@@ -133,9 +132,10 @@ export function OnboardingModal({
     try {
       const verifyRes = await doSiweSign();
       setAuth(verifyRes.user, verifyRes.token);
-      onClose();
-    } catch (e: any) {
-      if (e?._unregistered) {
+      handleClose();
+    } catch (e: unknown) {
+      const errObj = e as { _unregistered?: boolean } | null;
+      if (errObj?._unregistered) {
         setStep("register");
         setNeedsReSign(true);
       } else {
@@ -167,9 +167,10 @@ export function OnboardingModal({
       // After registration, re-sign SIWE to get JWT
       const verifyRes = await doSiweSign();
       setAuth(verifyRes.user, verifyRes.token);
-      onClose();
-    } catch (e: any) {
-      if (e?._unregistered) {
+      handleClose();
+    } catch (e: unknown) {
+      const errObj = e as { _unregistered?: boolean } | null;
+      if (errObj?._unregistered) {
         setRegisterError("Registrasi berhasil. Silakan login ulang.");
       } else {
         const msg = e instanceof Error ? e.message : "Registrasi gagal. Coba lagi.";
@@ -187,14 +188,14 @@ export function OnboardingModal({
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
-        onClick={onClose}
+        onClick={handleClose}
       />
 
       {/* Modal Content */}
       <div className="relative z-10 w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl animate-fade-in max-h-[90vh] overflow-y-auto">
         {/* Close Button */}
         <button
-          onClick={onClose}
+          onClick={handleClose}
           className="absolute right-4 top-4 text-muted-foreground hover:text-foreground cursor-pointer"
         >
           <X className="h-5 w-5" />

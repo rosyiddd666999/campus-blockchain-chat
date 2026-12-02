@@ -1,6 +1,7 @@
 "use client";
 
 import { io, Socket } from "socket.io-client";
+import { useAppStore } from "./store";
 
 export interface ChatMessage {
   id: string;
@@ -27,14 +28,17 @@ export interface SocketAuth {
 let socket: Socket | null = null;
 
 export function getSocket(auth?: SocketAuth): Socket {
+  const jwt = typeof window !== "undefined" ? useAppStore.getState().jwt : null;
+  const resolvedAuth: SocketAuth = auth ?? (jwt ? { token: jwt } : getDevAuth());
+
   if (!socket) {
     socket = io(process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000", {
-      auth: auth ?? getDevAuth(),
+      auth: resolvedAuth,
       autoConnect: false,
       transports: ["websocket", "polling"],
     });
-  } else if (auth) {
-    socket.auth = auth;
+  } else {
+    socket.auth = resolvedAuth;
   }
   return socket;
 }

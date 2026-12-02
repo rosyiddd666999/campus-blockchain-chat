@@ -1,31 +1,22 @@
 "use client";
 
 import React, { useState } from "react";
-import { Trophy, Award, Search, Sparkles, TrendingUp } from "lucide-react";
+import { Trophy, Search, Sparkles, TrendingUp } from "lucide-react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query"; // 1. Import useQuery
-import { api } from "@/lib/api"; // 2. Import instance API Anda
-
-type LeaderboardUser = {
-  walletAddress: string;
-  name: string;
-  nim: string;
-  angkatan: string | number;
-  reputation: number;
-  balance: number;
-};
+import { useAccount } from "wagmi";
+import { useQuery } from "@tanstack/react-query";
+import { leaderboardApi, type LeaderboardEntry } from "@/lib/api";
 
 export default function Leaderboard() {
+  const { address } = useAccount();
   const [search, setSearch] = useState("");
   const [filterPeriod, setFilterPeriod] = useState<"alltime" | "weekly">("alltime");
 
-  // 3. Fetch data dari backend menggunakan React Query menggantikan Zustand store lama
-  const { data: usersArray = [], isLoading } = useQuery<LeaderboardUser[]>({
+  const { data: usersArray = [], isLoading } = useQuery<LeaderboardEntry[]>({
     queryKey: ["leaderboard", filterPeriod],
     queryFn: async () => {
-      // Sesuaikan endpoint API leaderboard Anda di backend
-      const endpoint = filterPeriod === "weekly" ? "/api/leaderboard/weekly" : "/api/leaderboard";
-      const response = await api.get<LeaderboardUser[]>(endpoint);
+      const response =
+        filterPeriod === "weekly" ? await leaderboardApi.weekly() : await leaderboardApi.allTime();
       return Array.isArray(response) ? response : [];
     },
   });
@@ -37,7 +28,9 @@ export default function Leaderboard() {
 
   // Top 3 Podium Winners
   const podium = leaderboardData.slice(0, 3);
-  const remainderList = leaderboardData.slice(3);
+  const tableRows = search.trim() || leaderboardData.length <= 3
+    ? leaderboardData.map((u, idx) => ({ user: u, rank: idx + 1 }))
+    : leaderboardData.slice(3).map((u, idx) => ({ user: u, rank: idx + 4 }));
 
   const orderedPodium = [];
   if (podium[1]) orderedPodium.push({ ...podium[1], rank: 2, color: "text-zinc-400 bg-zinc-400/10 border-zinc-400/20" });
@@ -162,12 +155,14 @@ export default function Leaderboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {remainderList.map((user, idx) => {
-                const rank = idx + 4;
+              {tableRows.map(({ user, rank }) => {
+                const isMe = !!address && user.walletAddress.toLowerCase() === address.toLowerCase();
                 return (
                   <tr
                     key={user.walletAddress}
-                    className="hover:bg-secondary/40 transition-colors"
+                    className={`transition-colors ${
+                      isMe ? "bg-emerald-500/10 hover:bg-emerald-500/15" : "hover:bg-secondary/40"
+                    }`}
                   >
                     <td className="px-5 py-4 text-center font-bold text-zinc-500 font-mono">
                       #{rank}
@@ -177,7 +172,7 @@ export default function Leaderboard() {
                         href={`/profile/${user.walletAddress}`}
                         className="hover:text-emerald-500 transition-colors"
                       >
-                        {user.name}
+                        {user.name} {isMe && <span className="ml-1 text-[10px] text-emerald-500">(Anda)</span>}
                       </Link>
                     </td>
                     <td className="px-5 py-4 font-mono text-xs text-muted-foreground">

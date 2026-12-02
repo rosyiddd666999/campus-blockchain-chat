@@ -3,19 +3,15 @@
 import React, { useState } from "react";
 import { useAccount } from "wagmi";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { profileApi, rewardsApi, type ProfileData, type Post, type ProfileAnswer, ApiError } from "@/lib/api";
-import { useAppStore, useCurrentUser } from "@/lib/store";
-import { User, Coins, Award, HelpCircle, FileText, CheckCircle2, AlertCircle, Loader2, ArrowUpFromLine } from "lucide-react";
+import { profileApi, rewardsApi, type Post, type ProfileAnswer, ApiError } from "@/lib/api";
+import { useAppStore } from "@/lib/store";
+import { User, Coins, Award, HelpCircle, FileText, CheckCircle2, AlertCircle, Loader2, ArrowUpFromLine, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { QuestionCard } from "@/components/posts/QuestionCard";
+import { REWARD_ACTION_LABELS } from "@/lib/contracts";
 
 interface ProfilePageProps {
   params: Promise<{ address: string }>;
-}
-
-function shortAddress(addr: string) {
-  if (!addr) return "0x0000...0000";
-  return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
 }
 
 function formatDate(iso: string) {
@@ -29,11 +25,18 @@ export default function ProfilePage({ params }: ProfilePageProps) {
   const { address: rawAddress } = React.use(params);
   const address = rawAddress.toLowerCase();
   const { address: connectedAddress } = useAccount();
-  const currentUser = useCurrentUser();
 
   const { data: profile, isLoading, isError, error } = useQuery({
     queryKey: ["profile", address],
     queryFn: () => profileApi.get(address),
+  });
+
+  const isMe = connectedAddress?.toLowerCase() === address;
+
+  const { data: rewardHistory = [], isLoading: historyLoading } = useQuery({
+    queryKey: ["reward-history", address],
+    queryFn: () => rewardsApi.getHistory(address),
+    enabled: isMe,
   });
 
   const profileError = isError && error instanceof ApiError
@@ -72,14 +75,12 @@ export default function ProfilePage({ params }: ProfilePageProps) {
     );
   }
 
-  const isMe = connectedAddress?.toLowerCase() === address;
-
   const handleClaim = async () => {
     if (!connectedAddress) { alert("Connect wallet dulu!"); return; }
     setClaimLoading(true);
     const txId = addTransaction("Claim reward ke wallet...");
     try {
-      const res = await rewardsApi.claim(connectedAddress);
+      await rewardsApi.claim(connectedAddress);
       confirmTransaction(txId);
       queryClient.invalidateQueries({ queryKey: ["profile", address] });
     } catch (err) {
@@ -94,7 +95,10 @@ export default function ProfilePage({ params }: ProfilePageProps) {
   const canClaim = unclaimed > 0 && isMe;
 
   const handleAddToken = async () => {
-    const ethereum = (window as any).ethereum;
+    type EthereumProvider = {
+      request: (args: { method: string; params?: unknown }) => Promise<unknown>;
+    };
+    const ethereum = (window as unknown as { ethereum?: EthereumProvider }).ethereum;
     if (!ethereum?.request) { alert("MetaMask tidak terdeteksi"); return; }
     try {
       const SEPOLIA_HEX = "0xaa36a7";
@@ -105,8 +109,9 @@ export default function ProfilePage({ params }: ProfilePageProps) {
             method: "wallet_switchEthereumChain",
             params: [{ chainId: SEPOLIA_HEX }],
           });
-        } catch (switchErr: any) {
-          if (switchErr.code === 4902) {
+        } catch (switchErr: unknown) {
+          const code = (switchErr as { code?: number } | null)?.code;
+          if (code === 4902) {
             await ethereum.request({
               method: "wallet_addEthereumChain",
               params: [{
@@ -255,6 +260,18 @@ export default function ProfilePage({ params }: ProfilePageProps) {
           >
             Jawaban ({profile.answers.length})
           </button>
+          {isMe && (
+            <button
+              onClick={() => setActiveTab("history")}
+              className={`border-b-2 px-4 py-2.5 font-bold tracking-tight transition-all cursor-pointer ${
+                activeTab === "history"
+                  ? "border-emerald-500 text-emerald-500"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Riwayat Reward ({rewardHistory.length})
+            </button>
+          )}
         </div>
 
         <div className="space-y-4">
@@ -297,6 +314,48 @@ export default function ProfilePage({ params }: ProfilePageProps) {
               {profile.answers.length === 0 && (
                 <p className="text-sm text-muted-foreground italic px-2 text-center py-6">
                   Belum berkontribusi memberikan jawaban apa pun.
+                </p>
+              )}
+            </div>
+          )}
+
+          {activeTab === "history" && isMe && (
+            <div className="grid gap-3">
+              {historyLoading ? (
+                <div className="flex justify-center py-6">
+                  <Loader2 className="h-6 w-6 animate-spin text-emerald-500" />
+                </div>
+              ) : rewardHistory.length > 0 ? (
+                rewardHistory.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between rounded-2xl border border-border bg-card px-5 py-3.5 text-sm"
+                  >
+                    <div>
+                      <p className="font-bold text-foreground">
+                        {REWARD_ACTION_LABELS[item.action] ?? item.action}
+                      </p>
+                      <p className="text-xs text-muted-foreground">{formatDate(item.createdAt)}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-bold text-emerald-500">+{item.amount} CSIT</p>
+                      {item.txHash && (
+                        <a
+                          href={`https://sepolia.etherscan.io/tx/${item.txHash}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[10px] text-muted-foreground hover:text-emerald-500 font-mono"
+                        >
+                          {item.txHash.slice(0, 8)}...{item.txHash.slice(-6)}
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="text-sm text-muted-foreground italic px-2 text-center py-6">
+                  Belum ada riwayat reward tercatat.
                 </p>
               )}
             </div>

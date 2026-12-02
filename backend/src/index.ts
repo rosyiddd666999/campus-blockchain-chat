@@ -25,6 +25,7 @@ import profileRouter from "./routes/profile";
 
 // Import Event Listener
 import { startEventListener } from "./events/listener";
+import { rateLimitMiddleware } from "./middleware/rateLimit";
 
 dotenv.config();
 
@@ -46,6 +47,7 @@ setupChatSocket(io);
 
 app.use(cors({ origin: corsOrigin, credentials: true }));
 app.use(express.json());
+app.use("/api", rateLimitMiddleware);
 
 // Register API Routes
 app.use("/api/auth", authRouter);
@@ -55,6 +57,10 @@ app.use("/api/rewards", rewardsRouter);
 app.use("/api/leaderboard", leaderboardRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/profile", profileRouter);
+
+app.get("/api/health", (_req, res) => {
+  res.json({ success: true, data: { status: "ok", timestamp: new Date().toISOString() } });
+});
 
 
 app.get("/", (_req, res) => {
@@ -118,7 +124,16 @@ app.get("/api/chat/:roomId/messages", async (req, res) => {
 });
 
 // Internal/Legacy broadcast endpoints
-app.post("/api/internal/broadcast/question", (req, res) => {
+function verifyInternalSecret(req: express.Request, res: express.Response, next: express.NextFunction): void {
+  const internalSecret = process.env.INTERNAL_API_SECRET;
+  if (internalSecret && req.headers["x-internal-secret"] !== internalSecret) {
+    res.status(403).json({ success: false, error: "Forbidden" });
+    return;
+  }
+  next();
+}
+
+app.post("/api/internal/broadcast/question", verifyInternalSecret, (req, res) => {
   const { postId, title, authorId, authorName } = req.body;
   if (!postId || !title || !authorId || !authorName) {
     res.status(400).json({ success: false, error: "Missing required fields" });
@@ -128,7 +143,7 @@ app.post("/api/internal/broadcast/question", (req, res) => {
   res.json({ success: true });
 });
 
-app.post("/api/internal/broadcast/answer", (req, res) => {
+app.post("/api/internal/broadcast/answer", verifyInternalSecret, (req, res) => {
   const { postId, answerId, authorId, authorName } = req.body;
   if (!postId || !answerId || !authorId || !authorName) {
     res.status(400).json({ success: false, error: "Missing required fields" });
@@ -138,7 +153,7 @@ app.post("/api/internal/broadcast/answer", (req, res) => {
   res.json({ success: true });
 });
 
-app.post("/api/internal/broadcast/reward", (req, res) => {
+app.post("/api/internal/broadcast/reward", verifyInternalSecret, (req, res) => {
   const { userId, walletAddress, action, amount, txHash } = req.body;
   if (!userId || !walletAddress || !action || amount == null) {
     res.status(400).json({ success: false, error: "Missing required fields" });
@@ -148,7 +163,7 @@ app.post("/api/internal/broadcast/reward", (req, res) => {
   res.json({ success: true });
 });
 
-app.post("/api/internal/broadcast/best-answer", (req, res) => {
+app.post("/api/internal/broadcast/best-answer", verifyInternalSecret, (req, res) => {
   const { postId, answerId, authorId, authorName } = req.body;
   if (!postId || !answerId || !authorId || !authorName) {
     res.status(400).json({ success: false, error: "Missing required fields" });

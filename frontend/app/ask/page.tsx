@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAccount } from "wagmi";
 import { useCurrentUser, useAppStore } from "@/lib/store";
 import { postsApi, ApiError } from "@/lib/api";
-import { AlertTriangle, HelpCircle, Plus, Info, Loader2 } from "lucide-react";
+import { AlertTriangle, Info } from "lucide-react";
 
 export default function AskQuestion() {
   const router = useRouter();
@@ -85,7 +85,7 @@ export default function AskQuestion() {
             <h3 className="font-bold text-sm">Wallet Belum Terhubung</h3>
             <p className="text-xs leading-relaxed opacity-90">
               Anda harus menghubungkan wallet MetaMask Anda ke platform untuk
-              dapat menulis pertanyaan. Harap gunakan tombol "Connect Wallet" di
+              dapat menulis pertanyaan. Harap gunakan tombol &ldquo;Connect Wallet&rdquo; di
               sudut kanan atas.
             </p>
           </div>

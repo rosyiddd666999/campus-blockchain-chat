@@ -1,4 +1,5 @@
 import { Router, Request, Response } from "express";
+import jwt from "jsonwebtoken";
 import { prisma } from "../config/database";
 import { authMiddleware, AuthenticatedRequest } from "../middleware/auth";
 import { whitelistMiddleware } from "../middleware/whitelist";
@@ -6,6 +7,18 @@ import { distributeReward } from "../services/reward";
 import { z } from "zod/v4";
 
 const router = Router();
+
+function getOptionalUserId(req: Request): string | null {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
+  try {
+    const secret = process.env.JWT_SECRET ?? "super-secret-jwt-key-min-32-chars-for-safety-and-compliance";
+    const decoded = jwt.verify(authHeader.split(" ")[1], secret) as { id?: string };
+    return decoded.id ?? null;
+  } catch {
+    return null;
+  }
+}
 
 // Zod schemas for request validation
 const createPostSchema = z.object({
@@ -43,6 +56,8 @@ router.get("/", async (req, res) => {
       ];
     }
 
+    const currentUserId = getOptionalUserId(req);
+
     const [posts, total] = await Promise.all([
       prisma.post.findMany({
         where,
@@ -57,6 +72,9 @@ router.get("/", async (req, res) => {
               walletAddress: true,
             },
           },
+          likes: currentUserId
+            ? { where: { userId: currentUserId }, select: { id: true } }
+            : false,
           _count: {
             select: {
               answers: true,
@@ -75,10 +93,13 @@ router.get("/", async (req, res) => {
       body: post.body,
       tags: post.tags,
       author: post.author,
+      txHash: post.txHash,
       bestAnswer: post.bestAnswer,
+      bestAnswerId: post.bestAnswer,
       answersCount: post._count.answers,
       commentsCount: post._count.comments,
       likesCount: post._count.likes,
+      isLikedByMe: Array.isArray((post as any).likes) ? (post as any).likes.length > 0 : false,
       createdAt: post.createdAt,
     }));
 
@@ -160,6 +181,7 @@ router.post("/", authMiddleware, whitelistMiddleware, async (req: AuthenticatedR
 router.get("/:id", async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const currentUserId = getOptionalUserId(req);
 
     const post = await prisma.post.findUnique({
       where: { id },
@@ -171,12 +193,16 @@ router.get("/:id", async (req: Request, res: Response) => {
             walletAddress: true,
           },
         },
+        likes: currentUserId
+          ? { where: { userId: currentUserId }, select: { id: true } }
+          : false,
         comments: {
           include: {
             author: {
               select: {
                 id: true,
                 name: true,
+                walletAddress: true,
               },
             },
           },
@@ -191,12 +217,16 @@ router.get("/:id", async (req: Request, res: Response) => {
                 walletAddress: true,
               },
             },
+            likes: currentUserId
+              ? { where: { userId: currentUserId }, select: { id: true } }
+              : false,
             comments: {
               include: {
                 author: {
                   select: {
                     id: true,
                     name: true,
+                    walletAddress: true,
                   },
                 },
               },
@@ -232,7 +262,10 @@ router.get("/:id", async (req: Request, res: Response) => {
       txHash: post.txHash,
       createdAt: post.createdAt,
       likesCount: post._count.likes,
+      answersCount: post.answers.length,
+      isLikedByMe: Array.isArray((post as any).likes) ? (post as any).likes.length > 0 : false,
       bestAnswer: post.bestAnswer,
+      bestAnswerId: post.bestAnswer,
       comments: post.comments.map((c) => ({
         id: c.id,
         body: c.body,
@@ -247,6 +280,7 @@ router.get("/:id", async (req: Request, res: Response) => {
         txHash: a.txHash,
         createdAt: a.createdAt,
         likesCount: a._count.likes,
+        isLikedByMe: Array.isArray((a as any).likes) ? (a as any).likes.length > 0 : false,
         comments: a.comments.map((ac) => ({
           id: ac.id,
           body: ac.body,
@@ -549,6 +583,50 @@ router.post("/:id/share", authMiddleware, whitelistMiddleware, async (req: Authe
   } catch (error) {
     console.error("Error sharing post:", error);
     res.status(500).json({ success: false, error: "Gagal membagikan postingan" });
+  }
+});
+
+// 9. Delete Post (only author)
+router.delete("/:id", authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, error: "Unauthorized" });
+      return;
+    }
+
+    const { id: postId } = req.params;
+    const post = await prisma.post.findUnique({
+      where: { id: postId },
+      include: { answers: { select: { id: true } } },
+    });
+
+    if (!post) {
+      res.status(404).json({ success: false, error: "Pertanyaan tidak ditemukan" });
+      return;
+    }
+
+    if (post.authorId !== req.user.id) {
+      res.status(403).json({ success: false, error: "Hanya penulis pertanyaan yang dapat menghapusnya" });
+      return;
+    }
+
+    const answerIds = post.answers.map((a) => a.id);
+
+    await prisma.$transaction([
+      prisma.like.deleteMany({
+        where: { OR: [{ postId }, ...(answerIds.length ? [{ answerId: { in: answerIds } }] : [])] },
+      }),
+      prisma.comment.deleteMany({
+        where: { OR: [{ postId }, ...(answerIds.length ? [{ answerId: { in: answerIds } }] : [])] },
+      }),
+      prisma.answer.deleteMany({ where: { postId } }),
+      prisma.post.delete({ where: { id: postId } }),
+    ]);
+
+    res.json({ success: true, message: "Pertanyaan berhasil dihapus" });
+  } catch (error) {
+    console.error("Error deleting post:", error);
+    res.status(500).json({ success: false, error: "Gagal menghapus pertanyaan" });
   }
 });
 

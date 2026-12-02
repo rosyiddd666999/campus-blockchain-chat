@@ -41,7 +41,7 @@ async function main() {
       walletAddress: "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc".toLowerCase(),
       nim: "2401010109",
       name: "Charlie Situmorang",
-      angkatan: 204,
+      angkatan: 2024,
       isVerified: false, // Belum di-whitelist oleh admin
     },
   });
@@ -110,15 +110,15 @@ async function main() {
     data: [
       {
         userId: alice.id,
-        action: "POST_QUESTION",
+        action: "PostQuestion",
         amount: 5,
         txHash: post1.txHash!,
         contentId: post1.id,
       },
       {
         userId: bob.id,
-        action: "BEST_ANSWER",
-        amount: 15,
+        action: "BestAnswerSelected",
+        amount: 20,
         txHash: answer1.txHash!,
         contentId: answer1.id,
       },

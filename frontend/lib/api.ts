@@ -147,7 +147,7 @@ export interface UserProfile {
   reputation?: number;
 }
 
-export interface RegisterResponse extends UserProfile {}
+export type RegisterResponse = UserProfile;
 
 export const authApi = {
   getNonce: (address: string) =>
@@ -250,31 +250,40 @@ export interface PaginatedPosts {
 }
 
 export const postsApi = {
-  list: (params?: { tag?: string; search?: string; page?: number }) => {
+  list: (params?: { tag?: string; search?: string; page?: number }, address?: string) => {
     const qs = new URLSearchParams(
       Object.entries(params ?? {})
         .filter(([, v]) => v !== undefined)
         .map(([k, v]) => [k, String(v)])
     ).toString();
-    return api.get<PaginatedPosts>(`/api/posts${qs ? `?${qs}` : ""}`);
+    return api.get<PaginatedPosts>(`/api/posts${qs ? `?${qs}` : ""}`, { address });
   },
 
-  get: (id: string) => api.get<Post>(`/api/posts/${id}`),
+  get: (id: string, address?: string) => api.get<Post>(`/api/posts/${id}`, { address }),
 
   create: (body: Pick<Post, "title" | "body" | "tags">, address: string) =>
-    api.post<Post>("/api/posts", body, { address }),
+    api.post<Post & { rewardTxHash?: string | null }>("/api/posts", body, { address }),
+
+  delete: (id: string, address: string) =>
+    api.delete<{ message?: string }>(`/api/posts/${id}`, { address }),
 
   like: (id: string, address: string) =>
-    api.post<{ liked: boolean }>(`/api/posts/${id}/like`, undefined, { address }),
+    api.post<{ liked: boolean; rewardTxHash?: string | null }>(`/api/posts/${id}/like`, undefined, { address }),
+
+  share: (id: string, address: string) =>
+    api.post<{ rewardTxHash?: string | null }>(`/api/posts/${id}/share`, undefined, { address }),
 
   createAnswer: (id: string, body: string, address: string) =>
-    api.post<{ id: string }>(`/api/posts/${id}/answers`, { body }, { address }),
+    api.post<{ id: string; rewardTxHash?: string | null }>(`/api/posts/${id}/answers`, { body }, { address }),
 
   createComment: (postId: string, body: string, address: string) =>
-    api.post<{ id: string }>("/api/comments", { postId, body }, { address }),
+    api.post<{ id: string; rewardTxHash?: string | null }>("/api/comments", { postId, body }, { address }),
+
+  createAnswerComment: (answerId: string, body: string, address: string) =>
+    api.post<{ id: string; rewardTxHash?: string | null }>("/api/comments", { answerId, body }, { address }),
 
   selectBestAnswer: (postId: string, answerId: string, address: string) =>
-    api.post<{ txHash: string }>(`/api/posts/${postId}/best`, { answerId }, { address }),
+    api.post<{ rewardTxHash?: string | null; txHash?: string }>(`/api/posts/${postId}/best`, { answerId }, { address }),
 
   likeAnswer: (answerId: string, address: string) =>
     api.post<{ liked: boolean }>(`/api/posts/${answerId}/answer-like`, undefined, { address }),
@@ -282,11 +291,12 @@ export const postsApi = {
 
 // Leaderboard
 export interface LeaderboardEntry {
-  rank: number;
-  address: string;
+  id: string;
+  walletAddress: string;
   name: string;
   nim: string;
-  totalCsit: string;
+  angkatan: number;
+  balance: number;
   reputation: number;
 }
 
@@ -351,8 +361,21 @@ export const profileApi = {
 };
 
 export const adminApi = {
-  addToWhitelist: (walletAddress: string, nim: string, opts?: { address?: string }) =>
-    api.post<WhitelistResult>("/api/admin/whitelist", { walletAddress, nim }, opts),
+  addToWhitelist: (
+    walletAddress: string,
+    nim: string,
+    opts?: { address?: string; name?: string; angkatan?: number }
+  ) =>
+    api.post<WhitelistResult>(
+      "/api/admin/whitelist",
+      {
+        walletAddress,
+        nim,
+        ...(opts?.name ? { name: opts.name } : {}),
+        ...(opts?.angkatan ? { angkatan: opts.angkatan } : {}),
+      },
+      { address: opts?.address }
+    ),
 
   removeFromWhitelist: (nim: string, opts?: { address?: string }) =>
     api.delete<WhitelistResult>(`/api/admin/whitelist/${nim}`, opts),

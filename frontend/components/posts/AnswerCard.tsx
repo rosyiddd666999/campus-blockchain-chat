@@ -2,11 +2,11 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ThumbsUp, CheckCircle2, User, Calendar } from "lucide-react";
+import { ThumbsUp, CheckCircle2, User, Calendar, MessageCircle } from "lucide-react";
 import { useAccount } from "wagmi";
 import { useQueryClient } from "@tanstack/react-query";
-import { postsApi, ApiError } from "@/lib/api";
-import { useAppStore } from "@/lib/store";
+import { postsApi, ApiError, type PostComment } from "@/lib/api";
+import { useAppStore, useCurrentUser } from "@/lib/store";
 
 interface AnswerAuthor {
   id: string;
@@ -23,6 +23,7 @@ interface AnswerWithAuthor {
   createdAt: string;
   likesCount: number;
   isLikedByMe?: boolean;
+  comments?: PostComment[];
 }
 
 interface AnswerCardProps {
@@ -30,6 +31,7 @@ interface AnswerCardProps {
   postId: string;
   bestAnswerId: string | null;
   questionAuthorId: string;
+  questionAuthorAddress?: string;
 }
 
 function shortAddress(addr: string) {
@@ -37,8 +39,9 @@ function shortAddress(addr: string) {
   return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
 }
 
-export function AnswerCard({ answer, postId, bestAnswerId, questionAuthorId }: AnswerCardProps) {
+export function AnswerCard({ answer, postId, bestAnswerId, questionAuthorId, questionAuthorAddress }: AnswerCardProps) {
   const { address, isConnected } = useAccount();
+  const currentUser = useCurrentUser();
   const queryClient = useQueryClient();
   const addTransaction = useAppStore((s) => s.addTransaction);
   const confirmTransaction = useAppStore((s) => s.confirmTransaction);
@@ -46,6 +49,8 @@ export function AnswerCard({ answer, postId, bestAnswerId, questionAuthorId }: A
 
   const [hasLiked, setHasLiked] = useState(answer.isLikedByMe || false);
   const [likeCount, setLikeCount] = useState(answer.likesCount || 0);
+  const [showComments, setShowComments] = useState(false);
+  const [commentBody, setCommentBody] = useState("");
 
   const handleLike = async () => {
     if (!isConnected || !address) {
@@ -78,7 +83,11 @@ export function AnswerCard({ answer, postId, bestAnswerId, questionAuthorId }: A
     }
   };
 
-  const isQuestionAuthor = !!address && !!questionAuthorId && address.toLowerCase() === questionAuthorId.toLowerCase();
+  const isQuestionAuthor =
+    (!!currentUser?.id && currentUser.id === questionAuthorId) ||
+    (!!address &&
+      !!questionAuthorAddress &&
+      address.toLowerCase() === questionAuthorAddress.toLowerCase());
   const isBestAnswer = answer.isBest || bestAnswerId === answer.id;
   const displayAuthorName = answer.author?.name || shortAddress(answer.author?.walletAddress || "");
 
@@ -146,6 +155,15 @@ export function AnswerCard({ answer, postId, bestAnswerId, questionAuthorId }: A
             <span>{likeCount} Suka</span>
           </button>
 
+          {/* Toggle Comments */}
+          <button
+            onClick={() => setShowComments((v) => !v)}
+            className="flex items-center gap-1.5 rounded-lg border border-border hover:bg-secondary text-muted-foreground hover:text-foreground px-3 py-1.5 font-semibold transition-all cursor-pointer"
+          >
+            <MessageCircle className="h-4 w-4" />
+            <span>{answer.comments?.length ?? 0} Komentar</span>
+          </button>
+
           {/* Select Best Answer Button */}
           {isQuestionAuthor && !bestAnswerId && (
             <button
@@ -158,11 +176,64 @@ export function AnswerCard({ answer, postId, bestAnswerId, questionAuthorId }: A
         </div>
 
         {answer.txHash && (
-          <span className="text-[10px] text-zinc-400 dark:text-zinc-600 font-mono">
+          <a
+            href={`https://sepolia.etherscan.io/tx/${answer.txHash}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[10px] text-zinc-400 hover:text-emerald-500 font-mono"
+          >
             Tx: {answer.txHash.slice(0, 6)}...{answer.txHash.slice(-4)}
-          </span>
+          </a>
         )}
       </div>
+
+      {/* Answer Comments */}
+      {showComments && (
+        <div className="mt-3 pt-3 border-t border-border/40 space-y-2.5">
+          {answer.comments && answer.comments.length > 0 && (
+            <div className="space-y-2">
+              {answer.comments.map((c) => (
+                <div key={c.id} className="rounded-xl bg-secondary/50 px-3 py-2 text-xs">
+                  <span className="font-semibold text-foreground">{c.author?.name ?? "Mahasiswa"}: </span>
+                  <span className="text-muted-foreground">{c.body}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {isConnected && address && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!commentBody.trim()) return;
+                const txHash = addTransaction("Mengirim komentar jawaban...");
+                try {
+                  await postsApi.createAnswerComment(answer.id, commentBody.trim(), address);
+                  confirmTransaction(txHash);
+                  setCommentBody("");
+                  queryClient.invalidateQueries({ queryKey: ["post", postId] });
+                } catch {
+                  failTransaction(txHash);
+                }
+              }}
+              className="flex gap-2"
+            >
+              <input
+                type="text"
+                placeholder="Tulis komentar pada jawaban..."
+                value={commentBody}
+                onChange={(e) => setCommentBody(e.target.value)}
+                className="flex-1 rounded-xl border border-border bg-background px-3 py-1.5 text-xs focus:border-emerald-500 focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="rounded-xl bg-emerald-500 hover:bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+              >
+                Kirim
+              </button>
+            </form>
+          )}
+        </div>
+      )}
     </div>
   );
 }

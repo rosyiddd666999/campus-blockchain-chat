@@ -10,6 +10,8 @@ const router = Router();
 const whitelistSchema = z.object({
   walletAddress: z.string().regex(/^0x[a-fA-F0-9]{40}$/, "Format wallet address tidak valid"),
   nim: z.string().min(1, "NIM tidak boleh kosong"),
+  name: z.string().min(1).optional(),
+  angkatan: z.number().int().min(2000).max(2100).optional(),
 });
 
 // Helper: check if requesting user is the admin (deployer)
@@ -38,7 +40,7 @@ router.post("/whitelist", authMiddleware, isAdmin, async (req: AuthenticatedRequ
       return;
     }
 
-    const { walletAddress, nim } = parseResult.data;
+    const { walletAddress, nim, name, angkatan } = parseResult.data;
     const lowerWallet = walletAddress.toLowerCase();
 
     // Trigger transaction on-chain
@@ -48,11 +50,36 @@ router.post("/whitelist", authMiddleware, isAdmin, async (req: AuthenticatedRequ
       return;
     }
 
-    // Sync database: set isVerified = true for this user if they are registered
-    await prisma.user.updateMany({
-      where: { walletAddress: { equals: lowerWallet, mode: "insensitive" } },
-      data: { isVerified: true },
+    // Sync database: upsert user if name/angkatan provided, else update existing
+    const existing = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { walletAddress: { equals: lowerWallet, mode: "insensitive" } },
+          { nim },
+        ],
+      },
     });
+
+    if (existing) {
+      await prisma.user.update({
+        where: { id: existing.id },
+        data: {
+          isVerified: true,
+          ...(name ? { name } : {}),
+          ...(angkatan ? { angkatan } : {}),
+        },
+      });
+    } else if (name) {
+      await prisma.user.create({
+        data: {
+          walletAddress: lowerWallet,
+          nim,
+          name,
+          angkatan: angkatan ?? new Date().getFullYear(),
+          isVerified: true,
+        },
+      });
+    }
 
     res.json({
       success: true,

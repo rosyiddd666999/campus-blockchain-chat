@@ -2,15 +2,16 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useAccount } from "wagmi";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { postsApi, type Post, ApiError } from "@/lib/api";
+import { postsApi, ApiError } from "@/lib/api";
 import { useAppStore, useCurrentUser } from "@/lib/store";
 import { PostEditor } from "@/components/posts/PostEditor";
 import { AnswerCard } from "@/components/posts/AnswerCard";
 import {
   Calendar, User, ThumbsUp, MessageSquare, AlertTriangle,
-  Coins, MessageCircle, Loader2, ChevronLeft,
+  Coins, MessageCircle, ChevronLeft, Share2, Trash2,
 } from "lucide-react";
 
 interface QuestionDetailPageProps {
@@ -34,6 +35,7 @@ function formatDate(iso: string) {
 
 export default function QuestionDetailPage({ params }: QuestionDetailPageProps) {
   const { id: postId } = React.use(params);
+  const router = useRouter();
   const { address, isConnected } = useAccount();
   const currentUser = useCurrentUser();
   const addTransaction = useAppStore((s) => s.addTransaction);
@@ -44,10 +46,11 @@ export default function QuestionDetailPage({ params }: QuestionDetailPageProps) 
   const [commentBody, setCommentBody] = useState("");
   const [showCommentForm, setShowCommentForm] = useState(false);
   const [answerError, setAnswerError] = useState<string | null>(null);
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
 
   const { data: post, isLoading, isError, refetch } = useQuery({
-    queryKey: ["post", postId],
-    queryFn: () => postsApi.get(postId),
+    queryKey: ["post", postId, address],
+    queryFn: () => postsApi.get(postId, address),
   });
 
   const isVerified = currentUser?.isVerified ?? false;
@@ -60,8 +63,40 @@ export default function QuestionDetailPage({ params }: QuestionDetailPageProps) 
       await postsApi.like(postId, address);
       confirmTransaction(txHash);
       queryClient.invalidateQueries({ queryKey: ["post", postId] });
-    } catch (err) {
+    } catch {
       failTransaction(txHash);
+    }
+  };
+
+  const handleShare = async () => {
+    if (typeof window !== "undefined" && navigator.clipboard) {
+      await navigator.clipboard.writeText(window.location.href).catch(() => undefined);
+    }
+    if (!isConnected || !address) {
+      setShareFeedback("Link disalin!");
+      setTimeout(() => setShareFeedback(null), 2500);
+      return;
+    }
+    const txHash = addTransaction("Membagikan pertanyaan...");
+    try {
+      await postsApi.share(postId, address);
+      confirmTransaction(txHash);
+      setShareFeedback("Link disalin & share tercatat!");
+      setTimeout(() => setShareFeedback(null), 2500);
+    } catch {
+      failTransaction(txHash);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!address) return;
+    if (!confirm("Yakin ingin menghapus pertanyaan ini?")) return;
+    try {
+      await postsApi.delete(postId, address);
+      queryClient.invalidateQueries({ queryKey: ["posts"] });
+      router.push("/");
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : "Gagal menghapus pertanyaan");
     }
   };
 
@@ -153,7 +188,7 @@ export default function QuestionDetailPage({ params }: QuestionDetailPageProps) 
           )}
 
           {/* Actions */}
-          <div className="flex items-center gap-3 pt-3 border-t border-border/50 text-xs">
+          <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-border/50 text-xs">
             <button onClick={handleLike}
               className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-semibold transition-all cursor-pointer ${
                 hasLiked
@@ -166,9 +201,34 @@ export default function QuestionDetailPage({ params }: QuestionDetailPageProps) 
             <button onClick={() => setShowCommentForm(!showCommentForm)}
               className="flex items-center gap-1.5 rounded-lg border border-border hover:bg-secondary text-muted-foreground hover:text-foreground px-3 py-1.5 font-semibold transition-all cursor-pointer">
               <MessageCircle className="h-4 w-4" />
-              <span>Komentar</span>
+              <span>{post.comments?.length ?? 0} Komentar</span>
             </button>
+            <button onClick={handleShare}
+              className="flex items-center gap-1.5 rounded-lg border border-border hover:bg-secondary text-muted-foreground hover:text-foreground px-3 py-1.5 font-semibold transition-all cursor-pointer">
+              <Share2 className="h-4 w-4" />
+              <span>{shareFeedback ?? "Bagikan"}</span>
+            </button>
+            {((currentUser?.id && currentUser.id === post.author?.id) ||
+              (address && post.author?.walletAddress && address.toLowerCase() === post.author.walletAddress.toLowerCase())) && (
+              <button onClick={handleDelete}
+                className="ml-auto flex items-center gap-1.5 rounded-lg border border-red-500/20 bg-red-500/5 hover:bg-red-500/15 text-red-500 px-3 py-1.5 font-semibold transition-all cursor-pointer">
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Hapus</span>
+              </button>
+            )}
           </div>
+
+          {/* Post Comments List */}
+          {post.comments && post.comments.length > 0 && (
+            <div className="space-y-2 pt-3 border-t border-border/30">
+              {post.comments.map((c) => (
+                <div key={c.id} className="rounded-xl bg-secondary/50 px-3.5 py-2 text-xs">
+                  <span className="font-semibold text-foreground">{c.author?.name ?? "Mahasiswa"}: </span>
+                  <span className="text-muted-foreground">{c.body}</span>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Comment form */}
           {showCommentForm && (
@@ -208,6 +268,7 @@ export default function QuestionDetailPage({ params }: QuestionDetailPageProps) 
                   postId={post.id}
                   bestAnswerId={post.bestAnswerId}
                   questionAuthorId={post.author?.id}
+                  questionAuthorAddress={post.author?.walletAddress}
                 />
               ))}
             </div>

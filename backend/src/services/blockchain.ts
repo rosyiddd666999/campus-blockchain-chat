@@ -40,14 +40,14 @@ export const WhitelistABI = [
     ],
     name: "addToWhitelist",
     outputs: [],
-    stateMutability: "external",
+    stateMutability: "nonpayable",
     type: "function",
   },
   {
     inputs: [{ name: "student", type: "address" }],
     name: "removeFromWhitelist",
     outputs: [],
-    stateMutability: "external",
+    stateMutability: "nonpayable",
     type: "function",
   },
   {
@@ -79,7 +79,7 @@ export const RewardManagerABI = [
     ],
     name: "rewardContribution",
     outputs: [],
-    stateMutability: "external",
+    stateMutability: "nonpayable",
     type: "function",
   },
   {
@@ -115,7 +115,7 @@ export const RewardManagerABI = [
     inputs: [{ name: "user", type: "address" }],
     name: "claimDailyRewards",
     outputs: [],
-    stateMutability: "external",
+    stateMutability: "nonpayable",
     type: "function",
   },
 ] as const;

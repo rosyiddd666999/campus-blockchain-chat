@@ -23,7 +23,8 @@ router.post("/", authMiddleware, whitelistMiddleware, async (req: AuthenticatedR
 
     const parseResult = createCommentSchema.safeParse(req.body);
     if (!parseResult.success) {
-      res.status(400).json({ success: false, error: parseResult.error.errors[0].message });
+      const msg = parseResult.error.issues?.[0]?.message || "Invalid input";
+      res.status(400).json({ success: false, error: msg });
       return;
     }
 

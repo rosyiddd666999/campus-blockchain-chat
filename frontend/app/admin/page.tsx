@@ -16,12 +16,10 @@ import {
   Coins,
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { adminApi, type AdminStats, type Student, ApiError } from "@/lib/api";
-import { useAppStore } from "@/lib/store";
+import { adminApi, ApiError } from "@/lib/api";
 
 export default function AdminPanel() {
-  const { address, isConnected } = useAccount();
-  const currentUser = useAppStore((s) => s.currentUser);
+  const { address } = useAccount();
 
   const adminAddress = process.env.NEXT_PUBLIC_ADMIN_ADDRESS?.toLowerCase();
   const isAdmin = !!adminAddress && address?.toLowerCase() === adminAddress;
@@ -80,7 +78,11 @@ export default function AdminPanel() {
     setIsSubmitting(true);
 
     try {
-      const result = await adminApi.addToWhitelist(studentWallet.trim(), studentNim.trim(), { address });
+      const result = await adminApi.addToWhitelist(studentWallet.trim(), studentNim.trim(), {
+        address,
+        name: studentName.trim(),
+        angkatan: studentAngkatan,
+      });
       setActionTxHash(result.txHash);
       queryClient.invalidateQueries({ queryKey: ["admin-students"] });
       setStudentWallet("");
