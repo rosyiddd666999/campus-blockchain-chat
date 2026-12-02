@@ -190,8 +190,8 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     enabled: Boolean(address) && CAMPUS_COIN_ADDRESS !== "0x0000000000000000000000000000000000000000",
     onLogs(logs) {
       for (const log of logs) {
-        const { from, value } = log.args;
-        if (from === "0x0000000000000000000000000000000000000000" || !value) continue;
+        const { value } = log.args;
+        if (!value) continue;
         const amount = formatUnits(value, 18);
         addToast({
           type: "reward",

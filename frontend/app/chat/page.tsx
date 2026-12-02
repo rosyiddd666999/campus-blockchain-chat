@@ -1,16 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { AVAILABLE_ROOMS, disconnectSocket, getSocket } from "@/lib/socket";
 import { useChatStore } from "@/lib/stores/chat";
+import { useJwt } from "@/lib/store";
 import { ChatWindow } from "@/components/chat/ChatWindow";
 import { ChatInput } from "@/components/chat/ChatInput";
 import { OnlineUsers } from "@/components/chat/OnlineUsers";
 import { UnansweredBadge } from "@/components/notifications/NotificationProvider";
 
 export default function ChatPage() {
+  const jwt = useJwt();
   const {
     roomId,
     isConnected,
@@ -118,7 +118,7 @@ export default function ChatPage() {
       disconnectSocket();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [jwt]);
 
   useEffect(() => {
     if (isConnected) {
@@ -127,26 +127,20 @@ export default function ChatPage() {
   }, [roomId, isConnected, joinRoom]);
 
   return (
-    <div className="flex h-dvh flex-col bg-white dark:bg-zinc-950">
+    <div className="flex h-[calc(100vh-8rem)] flex-col rounded-2xl border border-border bg-card overflow-hidden shadow-xl">
       {/* Header */}
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3">
         <div className="flex items-center gap-3">
-          <Link
-            href="/"
-            className="text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
-          >
-            ← Home
-          </Link>
           <div>
-            <h1 className="flex items-center gap-2 text-base font-bold text-zinc-900 dark:text-zinc-100 sm:text-lg">
+            <h1 className="flex items-center gap-2 text-base font-bold text-foreground sm:text-lg">
               Community Chat
               <UnansweredBadge />
             </h1>
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-muted-foreground">
               {isConnected ? (
-                <span className="text-green-600 dark:text-green-400">● Terhubung</span>
+                <span className="text-emerald-500">● Terhubung</span>
               ) : (
-                <span className="text-amber-600">● Menghubungkan...</span>
+                <span className="text-amber-500">● Menghubungkan...</span>
               )}
             </p>
           </div>
@@ -155,11 +149,10 @@ export default function ChatPage() {
         <div className="flex items-center gap-2">
           <button
             onClick={() => setShowOnline((v) => !v)}
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium lg:hidden dark:border-zinc-700"
+            className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium lg:hidden"
           >
             Online
           </button>
-          <ConnectButton chainStatus="icon" showBalance={false} accountStatus="avatar" />
         </div>
       </header>
 

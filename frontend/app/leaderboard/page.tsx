@@ -1,36 +1,52 @@
 "use client";
 
 import React, { useState } from "react";
-import { Trophy, Award, Search, Sparkles, TrendingUp, Calendar } from "lucide-react";
-import { useAppStore } from "@/lib/store";
+import { Trophy, Search, Sparkles, TrendingUp } from "lucide-react";
 import Link from "next/link";
+import { useAccount } from "wagmi";
+import { useQuery } from "@tanstack/react-query";
+import { leaderboardApi, type LeaderboardEntry } from "@/lib/api";
 
 export default function Leaderboard() {
-  const users = useAppStore((state) => state.users);
+  const { address } = useAccount();
   const [search, setSearch] = useState("");
   const [filterPeriod, setFilterPeriod] = useState<"alltime" | "weekly">("alltime");
 
-  // Transform users object into sorted array by reputation (contribution score)
-  const leaderboardData = Object.values(users)
+  const { data: usersArray = [], isLoading } = useQuery<LeaderboardEntry[]>({
+    queryKey: ["leaderboard", filterPeriod],
+    queryFn: async () => {
+      const response =
+        filterPeriod === "weekly" ? await leaderboardApi.weekly() : await leaderboardApi.allTime();
+      return Array.isArray(response) ? response : [];
+    },
+  });
+
+  // 4. Transformasi array data langsung yang didapat dari API backend
+  const leaderboardData = usersArray
     .filter((u) => u.name.toLowerCase().includes(search.toLowerCase()) || u.nim.includes(search))
-    .sort((a, b) => b.reputation - a.reputation);
+    .sort((a, b) => b.balance - a.balance);
 
   // Top 3 Podium Winners
   const podium = leaderboardData.slice(0, 3);
-  const remainderList = leaderboardData.slice(3);
+  const tableRows = search.trim() || leaderboardData.length <= 3
+    ? leaderboardData.map((u, idx) => ({ user: u, rank: idx + 1 }))
+    : leaderboardData.slice(3).map((u, idx) => ({ user: u, rank: idx + 4 }));
 
-  // Order podium as: 2nd, 1st, 3rd for traditional layout display
   const orderedPodium = [];
-  if (podium[1]) orderedPodium.push({ ...podium[1], rank: 2, color: "text-zinc-400 bg-zinc-400/10 border-zinc-400/20" }); // 2nd
-  if (podium[0]) orderedPodium.push({ ...podium[0], rank: 1, color: "text-amber-500 bg-amber-500/10 border-amber-500/20 shadow-amber-500/5" }); // 1st
-  if (podium[2]) orderedPodium.push({ ...podium[2], rank: 3, color: "text-amber-700 bg-amber-700/10 border-amber-700/20" }); // 3rd
+  if (podium[1]) orderedPodium.push({ ...podium[1], rank: 2, color: "text-zinc-400 bg-zinc-400/10 border-zinc-400/20" });
+  if (podium[0]) orderedPodium.push({ ...podium[0], rank: 1, color: "text-amber-500 bg-amber-500/10 border-amber-500/20 shadow-amber-500/5" });
+  if (podium[2]) orderedPodium.push({ ...podium[2], rank: 3, color: "text-amber-700 bg-amber-700/10 border-amber-700/20" });
+
+  if (isLoading) {
+    return <div className="text-center py-10 text-muted-foreground animate-pulse">Memuat papan peringkat...</div>;
+  }
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-foreground bg-gradient-to-r from-emerald-500 to-teal-400 bg-clip-text text-transparent">
+          <h1 className="text-2xl font-extrabold tracking-tight text-foreground bg-linear-to-r from-emerald-500 to-teal-400 bg-clip-text">
             Papan Peringkat Kontribusi
           </h1>
           <p className="text-sm text-muted-foreground mt-0.5">
@@ -90,7 +106,7 @@ export default function Leaderboard() {
                 <div className="mt-4 space-y-1">
                   <Link
                     href={`/profile/${winner.walletAddress}`}
-                    className="font-bold text-sm text-foreground hover:text-emerald-500 transition-colors block max-w-[150px] truncate"
+                    className="font-bold text-sm text-foreground hover:text-emerald-500 transition-colors block max-w-37.5 truncate"
                   >
                     {winner.name}
                   </Link>
@@ -139,12 +155,14 @@ export default function Leaderboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {remainderList.map((user, idx) => {
-                const rank = idx + 4;
+              {tableRows.map(({ user, rank }) => {
+                const isMe = !!address && user.walletAddress.toLowerCase() === address.toLowerCase();
                 return (
                   <tr
                     key={user.walletAddress}
-                    className="hover:bg-secondary/40 transition-colors"
+                    className={`transition-colors ${
+                      isMe ? "bg-emerald-500/10 hover:bg-emerald-500/15" : "hover:bg-secondary/40"
+                    }`}
                   >
                     <td className="px-5 py-4 text-center font-bold text-zinc-500 font-mono">
                       #{rank}
@@ -154,7 +172,7 @@ export default function Leaderboard() {
                         href={`/profile/${user.walletAddress}`}
                         className="hover:text-emerald-500 transition-colors"
                       >
-                        {user.name}
+                        {user.name} {isMe && <span className="ml-1 text-[10px] text-emerald-500">(Anda)</span>}
                       </Link>
                     </td>
                     <td className="px-5 py-4 font-mono text-xs text-muted-foreground">

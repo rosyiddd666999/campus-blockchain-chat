@@ -3,6 +3,11 @@ import { WhitelistABI } from "../services/blockchain";
 import { prisma } from "../config/database";
 
 export function startEventListener(): void {
+  if (!WHITELIST_ADDRESS || !/^0x[a-fA-F0-9]{40}$/.test(WHITELIST_ADDRESS)) {
+    console.warn("⚠️ WHITELIST_ADDRESS not configured; skipping on-chain event listener.");
+    return;
+  }
+
   console.log("🚀 On-chain Event listener initialized and listening");
 
   try {
@@ -13,7 +18,7 @@ export function startEventListener(): void {
       eventName: "Whitelisted",
       onLogs: async (logs) => {
         for (const log of logs) {
-          const { student, nim } = log.args as any;
+          const { student, nim } = log.args;
           if (student) {
             try {
               const lowerStudent = student.toLowerCase();
@@ -43,7 +48,7 @@ export function startEventListener(): void {
       eventName: "WhitelistRemoved",
       onLogs: async (logs) => {
         for (const log of logs) {
-          const { student } = log.args as any;
+          const { student } = log.args;
           if (student) {
             try {
               const lowerStudent = student.toLowerCase();
